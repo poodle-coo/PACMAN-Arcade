@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>PAC-MAN Arcade</title>
+<style>
+  :root {
+    --bg: #050508;
+    --wall: #1919a6;
+    --wall-glow: #3b3bff;
+    --text: #f0f0f0;
+    --accent: #ffff00;
+    --btn-bg: #161626;
+    --btn-active: #2e2e52;
+  }
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Courier New', Consolas, monospace;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+  }
+  header {
+    width: 100%;
+    max-width: 440px;
+    padding: 10px 14px 4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: bold;
+    font-size: 14px;
+    letter-spacing: 1px;
+  }
+  .score-box {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+  }
+  .score-label {
+    font-size: 10px;
+    color: #99a;
+  }
+  .score-val {
+    font-size: 18px;
+    color: #fff;
+  }
+  #mute-btn {
+    background: var(--btn-bg);
+    color: var(--text);
+    border: 1px solid #334;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  #game-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 440px;
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 8px;
+  }
+  canvas {
+    background: #000;
+    border-radius: 6px;
+    box-shadow: 0 0 18px rgba(25, 25, 166, 0.35);
+    max-width: 100%;
+    max-height: 100%;
+    image-rendering: pixelated;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.72);
+    border-radius: 6px;
+    text-align: center;
+    padding: 20px;
+  }
+  #overlay.hidden {
+    display: none;
+  }
+  #overlay h1 {
+    margin: 0 0 12px;
+    font-size: 32px;
+    color: var(--accent);
+    text-shadow: 0 0 12px rgba(255, 255, 0, 0.6);
+    letter-spacing: 3px;
+  }
+  #overlay p {
+    margin: 0 0 20px;
+    font-size: 14px;
+    color: #ddd;
+    line-height: 1.5;
+  }
+  #start-btn {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: 999px;
+    padding: 12px 32px;
+    font-size: 16px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    cursor: pointer;
+    box-shadow: 0 0 14px rgba(255, 255, 0, 0.5);
+  }
+  #status-bar {
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 2px 14px;
+    height: 24px;
+    font-size: 12px;
+    color: #aaa;
+  }
+  #lives {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .life-icon {
+    width: 14px;
+    height: 14px;
+    background: var(--accent);
+    border-radius: 50%;
+    clip-path: polygon(100% 25%, 50% 50%, 100% 75%, 100% 100%, 0 100%, 0 0, 100% 0);
+  }
+  #controls {
+    width: 100%;
+    max-width: 320px;
+    padding: 8px 16px 18px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 52px);
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .dpad-btn {
+    background: var(--btn-bg);
+    border: 1px solid #2b2b4a;
+    border-radius: 12px;
+    color: #c8c8ff;
+    font-size: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
+  }
+  .dpad-btn:active, .dpad-btn.active {
+    background: var(--btn-active);
+    color: #fff;
+    border-color: var(--wall-glow);
+  }
+  .dpad-up    { grid-column: 2; grid-row: 1; }
+  .dpad-left  { grid-column: 1; grid-row: 2; }
+  .dpad-right { grid-column: 3; grid-row: 2; }
+  .dpad-down  { grid-column: 2; grid-row: 3; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="score-box">
+    <span class="score-label">SCORE</span>
+    <span class="score-val" id="score">0</span>
+  </div>
+  <div class="score-box" style="align-items:center;">
+    <span class="score-label">HIGH SCORE</span>
+    <span class="score-val" id="high-score">0</span>
+  </div>
+  <button id="mute-btn">🔊 ON</button>
+</header>
+
+<div id="game-wrap">
+  <canvas id="canvas"></canvas>
+  <div id="overlay">
+    <h1 id="overlay-title">PAC-MAN</h1>
+    <p id="overlay-msg">スワイプ / 十字ボタン / 矢印キーで操作<br>パワーエサでゴーストを撃退！</p>
+    <button id="start-btn">START</button>
+  </div>
+</div>
+
+<div id="status-bar">
+  <div id="lives"></div>
+  <div id="level-label">STAGE 1</div>
+</div>
+
+<div id="controls">
+  <button class="dpad-btn dpad-up" data-dir="up" aria-label="上">▲</button>
+  <button class="dpad-btn dpad-left" data-dir="left" aria-label="左">◀</button>
+  <button class="dpad-btn dpad-right" data-dir="right" aria-label="右">▶</button>
+  <button class="dpad-btn dpad-down" data-dir="down" aria-label="下">▼</button>
+</div>
+
+<script>
+(() => {
+  // ===== 迷路データ (21x21) =====
+  // # = 壁, . = クッキー, o = パワーエサ, ' ' = 通路, - = ゴーストの巣のドア, G = 巣の中
+  const MAP_TEMPLATE = [
+    "#####################",
+    "#.........#.........#",
+    "#o###.###.#.###.###o#",
+    "#.# #.# #.#.# #.# #.#",
+    "#...................#",
+    "# ###.#.#####.#.### #",
+    "#.....#...#...#.....#",
+    "#####.### # ###.#####",
+    "    #.#   B   #.#    ",
+    "#####.# ##-## #.#####",
+    "     .  #GPI#  .     ",
+    "#####.# ##### #.#####",
+    "    #.#       #.#    ",
+    "#####.# ##### #.#####",
+    "#.........#.........#",
+    "#o##.###.#.###.###o.#",
+    "#..#.....P.....#... #",
+    "##.#.#.#####.#.#.##.#",
+    "#....#...#...#....#.#",
+    "#.######.#.######...#",
+    "#####################"
+  ];
+  // 21x21に整えたクリーンなマップ（対称性・到達性を保証）
+  const LEVEL_MAP = [
+    "#####################",
+    "#.........#.........#",
+    "#o###.###.#.###.###o#",
+    "#.# #.# #.#.# #.# #.#",
+    "#...................#",
+    "#.###.#.#####.#.###.#",
+    "#.....#...#...#.....#",
+    "#####.### # ###.#####",
+    "    #.#       #.#    ",
+    "#####.# ##-## #.#####",
+    "     .  #   #  .     ",
+    "#####.# ##### #.#####",
+    "    #.#       #.#    ",
+    "#####.# ##### #.#####",
+    "#.........#.........#",
+    "#o###.###.#.###.###o#",
+    "#...#..... .....#...#",
+    "###.#.#.#####.#.#.###",
+    "#.....#...#...#.....#",
+    "#.#######.#.#######.#",
+    "#####################"
+  ];
+
+  const ROWS = LEVEL_MAP.length;
+  const COLS = LEVEL_MAP[0].length;
+  const TILE = 20; // 論理サイズ (420x420)
+
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = COLS * TILE;
+  canvas.height = ROWS * TILE;
+
+  const scoreEl = document.getElementById('score');
+  const highScoreEl = document.getElementById('high-score');
+  const livesEl = document.getElementById('lives');
+  const levelLabelEl = document.getElementById('level-label');
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlay-title');
+  const overlayMsg = document.getElementById('overlay-msg');
+  const startBtn = document.getElementById('start-btn');
+  const muteBtn = document.getElementById('mute-btn');
+
+  // ===== サウンド (Web Audio API) =====
+  let audioCtx = null;
+  let muted = false;
+  let wakaToggle = false;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  function playTone(freq, endFreq, dur, type = 'square', vol = 0.06) {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== freq) {
+      osc.frequency.linearRampToValueAtTime(endFreq, now + dur);
+    }
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + dur);
+  }
+
+  function sfxWaka() {
+    wakaToggle = !wakaToggle;
+    playTone(wakaToggle ? 260 : 340, wakaToggle ? 420 : 200, 0.07, 'triangle', 0.07);
+  }
+  function sfxPower() {
+    playTone(300, 880, 0.22, 'square', 0.07);
+  }
+  function sfxEatGhost() {
+    playTone(520, 1100, 0.18, 'sawtooth', 0.08);
+  }
+  function sfxDeath() {
+    playTone(440, 110, 0.55, 'sawtooth', 0.08);
+  }
+  function sfxStart() {
+    playTone(330, 660, 0.18, 'square', 0.06);
+  }
+
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.textContent = muted ? '🔇 OFF' : '🔊 ON';
+  });
+
+  // ===== 方向定義 =====
+  const DIRS = {
+    up:    { x: 0,  y: -1 },
+    down:  { x: 0,  y: 1  },
+    left:  { x: -1, y: 0  },
+    right: { x: 1,  y: 0  }
+  };
+  const DIR_LIST = ['up', 'left', 'down', 'right'];
+
+  function opposite(d) {
+    if (d === 'up') return 'down';
+    if (d === 'down') return 'up';
+    if (d === 'left') return 'right';
+    return 'left';
+  }
+
+  // ===== ゲーム状態 =====
+  let map = [];
+  let dotsLeft = 0;
+  let score = 0;
+  let highScore = parseInt(localStorage.getItem('pacman_hs') || '0', 10);
+  highScoreEl.textContent = highScore;
+  let lives = 3;
+  let level = 1;
+  let state = 'title'; // 'title', 'playing', 'ready', 'dead', 'gameover', 'clear'
+  let stateTimer = 0;
+  let powerTimer = 0;
+  let ghostCombo = 0;
+  let modeTimer = 0;
+  let globalMode = 'scatter'; // 'scatter' or 'chase'
+  let animTime = 0;
+
+  let pacman = {};
+  let ghosts = [];
+
+  function resetMap() {
+    map = LEVEL_MAP.map(row => row.split(''));
+    dotsLeft = 0;
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        if (map[y][x] === '.' || map[y][x] === 'o') dotsLeft++;
+      }
+    }
+  }
+
+  function resetEntities() {
+    pacman = {
+      x: 10, y: 16,
+      dir: 'left',
+      nextDir: 'left',
+      moveProg: 0,
+      speed: 6.2 + Math.min(level - 1, 5) * 0.35
+    };
+    ghosts = [
+      { id: 'blinky', color: '#ff2b2b', x: 10, y: 8,  dir: 'left',  scatter: {x: 19, y: 1},  mode: 'normal', homeDelay: 0,   speed: 5.0 },
+      { id: 'pinky',  color: '#ffb8ff', x: 10, y: 10, dir: 'up',    scatter: {x: 1,  y: 1},  mode: 'normal', homeDelay: 2.0, speed: 4.8 },
+      { id: 'inky',   color: '#00ffff', x: 9,  y: 10, dir: 'up',    scatter: {x: 19, y: 19}, mode: 'normal', homeDelay: 4.0, speed: 4.6 },
+      { id: 'clyde',  color: '#ffb852', x: 11, y: 10, dir: 'up',    scatter: {x: 1,  y: 19}, mode: 'normal', homeDelay: 6.0, speed: 4.4 }
+    ];
+    ghosts.forEach(g => {
+      g.moveProg = 0;
+      g.speed += Math.min(level - 1, 6) * 0.3;
+    });
+    powerTimer = 0;
+    ghostCombo = 0;
+    modeTimer = 0;
+    globalMode = 'scatter';
+  }
+
+  function updateHUD() {
+    scoreEl.textContent = score;
+    if (score > highScore) {
+      highScore = score;
+      highScoreEl.textContent = highScore;
+      localStorage.setItem('pacman_hs', String(highScore));
+    }
+    levelLabelEl.textContent = `STAGE ${level}`;
+    livesEl.innerHTML = '';
+    for (let i = 0; i < lives; i++) {
+      const icon = document.createElement('div');
+      icon.className = 'life-icon';
+      livesEl.appendChild(icon);
+    }
+  }
+
+  function startGame() {
+    ensureAudio();
+    sfxStart();
+    score = 0;
+    lives = 3;
+    level = 1;
+    resetMap();
+    resetEntities();
+    updateHUD();
+    state = 'ready';
+    stateTimer = 1.2;
+    overlay.classList.add('hidden');
+  }
+
+  function isWall(x, y, isGhost = false, allowDoor = false) {
+    if (y === 10 && (x < 0 || x >= COLS)) return false; // ワープトンネル
+    if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return true;
+    const cell = map[y][x];
+    if (cell === '#') return true;
+    if (cell === '-' && !allowDoor) return true;
+    return false;
+  }
+
+  function wrapX(x) {
+    if (x < 0) return COLS - 1;
+    if (x >= COLS) return 0;
+    return x;
+  }
+
+  function inGhostHouse(x, y) {
+    return y === 10 && x >= 9 && x <= 11;
+  }
+
+  // ===== 入力 =====
+  function setDir(d) {
+    pacman.nextDir = d;
+  }
+
+  window.addEventListener('keydown', (e) => {
+    const k = e.key;
+    if (k === 'ArrowUp' || k === 'w' || k === 'W') { e.preventDefault(); setDir('up'); }
+    else if (k === 'ArrowDown' || k === 's' || k === 'S') { e.preventDefault(); setDir('down'); }
+    else if (k === 'ArrowLeft' || k === 'a' || k === 'A') { e.preventDefault(); setDir('left'); }
+    else if (k === 'ArrowRight' || k === 'd' || k === 'D') { e.preventDefault(); setDir('right'); }
+  });
+
+  document.querySelectorAll('.dpad-btn').forEach(btn => {
+    const d = btn.dataset.dir;
+    const handler = (e) => {
+      e.preventDefault();
+      ensureAudio();
+      setDir(d);
+      btn.classList.add('active');
+      setTimeout(() => btn.classList.remove('active'), 120);
+    };
+    btn.addEventListener('touchstart', handler, { passive: false });
+    btn.addEventListener('mousedown', handler);
+  });
+
+  // スワイプ操作
+  let touchStart = null;
+  const gameWrap = document.getElementById('game-wrap');
+  gameWrap.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) {
+      touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    }
+  }, { passive: true });
+  gameWrap.addEventListener('touchmove', (e) => {
+    if (!touchStart || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - touchStart.x;
+    const dy = e.touches[0].clientY - touchStart.y;
+    if (Math.hypot(dx, dy) > 22) {
+      if (Math.abs(dx) > Math.abs(dy)) {
+        setDir(dx > 0 ? 'right' : 'left');
+      } else {
+        setDir(dy > 0 ? 'down' : 'up');
+      }
+      touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    }
+  }, { passive: true });
+  gameWrap.addEventListener('touchend', () => { touchStart = null; });
+
+  startBtn.addEventListener('click', startGame);
+
+  // ===== ゴーストAI =====
+  function getGhostTarget(g) {
+    if (g.mode === 'eaten') return { x: 10, y: 10 };
+    if (inGhostHouse(g.x, g.y)) return { x: 10, y: 8 };
+    if (globalMode === 'scatter') return g.scatter;
+
+    const pDir = DIRS[pacman.dir];
+    if (g.id === 'blinky') {
+      return { x: pacman.x, y: pacman.y };
+    }
+    if (g.id === 'pinky') {
+      return { x: pacman.x + pDir.x * 4, y: pacman.y + pDir.y * 4 };
+    }
+    if (g.id === 'inky') {
+      const blinky = ghosts[0];
+      const aheadX = pacman.x + pDir.x * 2;
+      const aheadY = pacman.y + pDir.y * 2;
+      return { x: aheadX * 2 - blinky.x, y: aheadY * 2 - blinky.y };
+    }
+    // clyde
+    const dist = Math.hypot(g.x - pacman.x, g.y - pacman.y);
+    return dist > 8 ? { x: pacman.x, y: pacman.y } : g.scatter;
+  }
+
+  function chooseGhostDir(g) {
+    const allowDoor = inGhostHouse(g.x, g.y) || g.mode === 'eaten' || (g.x === 10 && g.y === 8 && g.mode === 'eaten');
+    const options = DIR_LIST.filter(d => {
+      if (d === opposite(g.dir) && !inGhostHouse(g.x, g.y)) return false;
+      const nx = wrapX(g.x + DIRS[d].x);
+      const ny = g.y + DIRS[d].y;
+      return !isWall(nx, ny, true, allowDoor);
+    });
+    if (options.length === 0) {
+      // 行き止まりの場合は反転
+      const rev = opposite(g.dir);
+      const nx = wrapX(g.x + DIRS[rev].x);
+      const ny = g.y + DIRS[rev].y;
+      return isWall(nx, ny, true, allowDoor) ? g.dir : rev;
+    }
+    if (g.mode === 'fright') {
+      return options[Math.floor(Math.random() * options.length)];
+    }
+    const target = getGhostTarget(g);
+    let bestDir = options[0];
+    let bestDist = Infinity;
+    for (const d of options) {
+      const nx = wrapX(g.x + DIRS[d].x);
+      const ny = g.y + DIRS[d].y;
+      const dist = (nx - target.x) ** 2 + (ny - target.y) ** 2;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestDir = d;
+      }
+    }
+    return bestDir;
+  }
+
+  // ===== 更新処理 =====
+  function update(dt) {
+    animTime += dt;
+
+    if (state === 'ready') {
+      stateTimer -= dt;
+      if (stateTimer <= 0) state = 'playing';
+      return;
+    }
+    if (state === 'dead') {
+      stateTimer -= dt;
+      if (stateTimer <= 0) {
+        lives--;
+        if (lives <= 0) {
+          state = 'gameover';
+          overlayTitle.textContent = 'GAME OVER';
+          overlayMsg.innerHTML = `SCORE: ${score}<br>HIGH SCORE: ${highScore}`;
+          startBtn.textContent = 'RETRY';
+          overlay.classList.remove('hidden');
+        } else {
+          resetEntities();
+          updateHUD();
+          state = 'ready';
+          stateTimer = 1.0;
+        }
+      }
+      return;
+    }
+    if (state === 'clear') {
+      stateTimer -= dt;
+      if (stateTimer <= 0) {
+        level++;
+        resetMap();
+        resetEntities();
+        updateHUD();
+        state = 'ready';
+        stateTimer = 1.2;
+      }
+      return;
+    }
+    if (state !== 'playing') return;
+
+    // モード切り替え (scatter <-> chase)
+    if (powerTimer > 0) {
+      powerTimer -= dt;
+      if (powerTimer <= 0) {
+        powerTimer = 0;
+        ghostCombo = 0;
+        ghosts.forEach(g => {
+          if (g.mode === 'fright') g.mode = 'normal';
+        });
+      }
+    } else {
+      modeTimer += dt;
+      if (globalMode === 'scatter' && modeTimer > 7) {
+        globalMode = 'chase';
+        modeTimer = 0;
+      } else if (globalMode === 'chase' && modeTimer > 20) {
+        globalMode = 'scatter';
+        modeTimer = 0;
+      }
+    }
+
+    // パックマン移動
+    pacman.moveProg += pacman.speed * dt;
+    while (pacman.moveProg >= 1) {
+      pacman.moveProg -= 1;
+
+      // 先行入力チェック
+      const nd = DIRS[pacman.nextDir];
+      if (!isWall(wrapX(pacman.x + nd.x), pacman.y + nd.y)) {
+        pacman.dir = pacman.nextDir;
+      }
+      const cd = DIRS[pacman.dir];
+      const nx = wrapX(pacman.x + cd.x);
+      const ny = pacman.y + cd.y;
+      if (!isWall(nx, ny)) {
+        pacman.x = nx;
+        pacman.y = ny;
+      } else {
+        pacman.moveProg = 0;
+        break;
+      }
+
+      // ドット取得
+      const cell = map[pacman.y][pacman.x];
+      if (cell === '.') {
+        map[pacman.y][pacman.x] = ' ';
+        dotsLeft--;
+        score += 10;
+        sfxWaka();
+        updateHUD();
+      } else if (cell === 'o') {
+        map[pacman.y][pacman.x] = ' ';
+        dotsLeft--;
+        score += 50;
+        powerTimer = Math.max(3.5, 7.5 - (level - 1) * 0.5);
+        ghostCombo = 0;
+        ghosts.forEach(g => {
+          if (g.mode === 'normal') {
+            g.mode = 'fright';
+            g.dir = opposite(g.dir);
+          }
+        });
+        sfxPower();
+        updateHUD();
+      }
+
+      if (dotsLeft <= 0) {
+        state = 'clear';
+        stateTimer = 1.6;
+        return;
+      }
+    }
+
+    // ゴースト移動
+    ghosts.forEach(g => {
+      if (g.homeDelay > 0) {
+        g.homeDelay -= dt;
+        return;
+      }
+      let spd = g.speed;
+      if (g.mode === 'fright') spd *= 0.62;
+      else if (g.mode === 'eaten') spd *= 1.85;
+
+      g.moveProg += spd * dt;
+      while (g.moveProg >= 1) {
+        g.moveProg -= 1;
+        g.dir = chooseGhostDir(g);
+        const nx = wrapX(g.x + DIRS[g.dir].x);
+        const ny = g.y + DIRS[g.dir].y;
+        const allowDoor = inGhostHouse(g.x, g.y) || g.mode === 'eaten';
+        if (!isWall(nx, ny, true, allowDoor)) {
+          g.x = nx;
+          g.y = ny;
+        }
+        if (g.mode === 'eaten' && inGhostHouse(g.x, g.y)) {
+          g.mode = 'normal';
+        }
+      }
+    });
+
+    // 衝突判定
+    const px = pacman.x + DIRS[pacman.dir].x * pacman.moveProg;
+    const py = pacman.y + DIRS[pacman.dir].y * pacman.moveProg;
+    for (const g of ghosts) {
+      const gx = g.x + DIRS[g.dir].x * g.moveProg;
+      const gy = g.y + DIRS[g.dir].y * g.moveProg;
+      if (Math.hypot(px - gx, py - gy) < 0.65) {
+        if (g.mode === 'fright') {
+          g.mode = 'eaten';
+          ghostCombo++;
+          score += 200 * Math.pow(2, ghostCombo - 1);
+          sfxEatGhost();
+          updateHUD();
+        } else if (g.mode === 'normal') {
+          state = 'dead';
+          stateTimer = 1.0;
+          sfxDeath();
+          break;
+        }
+      }
+    }
+  }
+
+  // ===== 描画 =====
+  function draw() {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // 迷路とクッキー
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const cell = map[y][x];
+        const cx = x * TILE;
+        const cy = y * TILE;
+        if (cell === '#') {
+          ctx.fillStyle = (state === 'clear' && Math.floor(animTime * 8) % 2 === 0) ? '#ffffff' : '#1919a6';
+          ctx.fillRect(cx + 1, cy + 1, TILE - 2, TILE - 2);
+          ctx.strokeStyle = '#4040ff';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(cx + 1.5, cy + 1.5, TILE - 3, TILE - 3);
+        } else if (cell === '-') {
+          ctx.fillStyle = '#ffb8ff';
+          ctx.fillRect(cx, cy + TILE / 2 - 2, TILE, 4);
+        } else if (cell === '.') {
+          ctx.fillStyle = '#ffb897';
+          ctx.beginPath();
+          ctx.arc(cx + TILE / 2, cy + TILE / 2, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (cell === 'o') {
+          if (Math.floor(animTime * 5) % 2 === 0) {
+            ctx.fillStyle = '#ffb897';
+            ctx.beginPath();
+            ctx.arc(cx + TILE / 2, cy + TILE / 2, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+
+    // パックマン描画
+    const pMove = (state === 'playing' && !isWall(wrapX(pacman.x + DIRS[pacman.dir].x), pacman.y + DIRS[pacman.dir].y))
+      ? pacman.moveProg : 0;
+    const pDrawX = (pacman.x + DIRS[pacman.dir].x * pMove + 0.5) * TILE;
+    const pDrawY = (pacman.y + DIRS[pacman.dir].y * pMove + 0.5) * TILE;
+
+    if (state !== 'dead' || Math.floor(animTime * 12) % 2 === 0) {
+      const angleMap = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
+      const baseAngle = angleMap[pacman.dir];
+      const mouth = state === 'dead' ? 1.2 : Math.abs(Math.sin(animTime * 14)) * 0.35 * Math.PI;
+      ctx.fillStyle = '#ffff00';
+      ctx.beginPath();
+      ctx.moveTo(pDrawX, pDrawY);
+      ctx.arc(pDrawX, pDrawY, TILE * 0.44, baseAngle + mouth, baseAngle + Math.PI * 2 - mouth);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // ゴースト描画
+    for (const g of ghosts) {
+      const gMove = (g.homeDelay <= 0 && state === 'playing') ? g.moveProg : 0;
+      const gx = (g.x + DIRS[g.dir].x * gMove + 0.5) * TILE;
+      const gy = (g.y + DIRS[g.dir].y * gMove + 0.5) * TILE;
+      const r = TILE * 0.42;
+
+      if (g.mode !== 'eaten') {
+        if (g.mode === 'fright') {
+          const flashing = powerTimer < 2.2 && Math.floor(animTime * 10) % 2 === 0;
+          ctx.fillStyle = flashing ? '#ffffff' : '#2121ff';
+        } else {
+          ctx.fillStyle = g.color;
+        }
+        ctx.beginPath();
+        ctx.arc(gx, gy - 1, r, Math.PI, 0, false);
+        ctx.lineTo(gx + r, gy + r);
+        ctx.lineTo(gx + r * 0.5, gy + r * 0.65);
+        ctx.lineTo(gx, gy + r);
+        ctx.lineTo(gx - r * 0.5, gy + r * 0.65);
+        ctx.lineTo(gx - r, gy + r);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 目
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(gx - 3.2, gy - 2, 2.5, 0, Math.PI * 2);
+      ctx.arc(gx + 3.2, gy - 2, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = g.mode === 'fright' ? '#ffaaaa' : '#0000aa';
+      const ex = DIRS[g.dir].x * 1.1;
+      const ey = DIRS[g.dir].y * 1.1;
+      ctx.beginPath();
+      ctx.arc(gx - 3.2 + ex, gy - 2 + ey, 1.2, 0, Math.PI * 2);
+      ctx.arc(gx + 3.2 + ex, gy - 2 + ey, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // READY表示
+    if (state === 'ready') {
+      ctx.fillStyle = '#ffff00';
+      ctx.font = 'bold 16px Courier New';
+      ctx.textAlign = 'center';
+      ctx.fillText('READY!', canvas.width / 2, 12.8 * TILE);
+    }
+  }
+
+  // ===== メインループ =====
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  resetMap();
+  resetEntities();
+  updateHUD();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
